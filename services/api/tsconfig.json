@@ -1,0 +1,19 @@
+{
+  // Type-check for the ESM sources and scripts. The Gateway-hosted CommonJS Receiver build is
+  // tsconfig.receiver.json (npm run build:receiver).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  // CommonJS-only entry (export =); checked by tsconfig.receiver.json.
+  "exclude": ["src/receiver.ts", "src/gateway-runtime.ts"]
+}

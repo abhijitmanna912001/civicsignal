@@ -3,7 +3,9 @@
 AI-powered civic issue reporting and resolution platform, built for the Graftcode
 "Build Without APIs" hackathon.
 
-Status: **plan approved, integration proof (Hour 0) not yet run.** Anything marked
+Status: **Hours 0-3 implemented.** Gate 0 passed (project-key check waived); Gate 1 spikes 1,
+5 and 6 passed (spike 1 with a runtime shim); evidence in `docs/INTEGRATION_PROOF.md`, decisions
+in the `docs/IMPLEMENTATION_PLAN.md` decision log. Anything still marked
 `[VERIFY]` is a claim we have not yet confirmed against a running Gateway. Do not build on a
 `[VERIFY]` item until the matching gate in `docs/IMPLEMENTATION_PLAN.md` has passed.
 
@@ -88,10 +90,9 @@ is no browser-safe secret. Therefore **no privileged call is ever made from brow
 Graft headers (`GraftConfig.setHeaders`) are process-wide per the docs, so we use a per-call
 parameter, which the docs recommend for multi-user callers.
 
-`[VERIFY]` Gate 1: a Graftcode npm Graft can be imported and called from the **Next.js server
-runtime**. The official Next.js quick start only shows client components. Fallback: a small
-standalone Node "admin BFF" process that holds `SERVICE_KEY`, verifies the same signed session
-cookie, and calls Graft C; Next.js proxies admin requests to it. The trusted-boundary rule is
+Gate 1 spike 5 **passed** (Hour 3): the npm Graft is imported and called from the Next.js
+server runtime (Server Action and Server Components) with `serverExternalPackages`
+(`docs/INTEGRATION_PROOF.md` section 9). The standalone "admin BFF" fallback is not needed. The trusted-boundary rule is
 unchanged: the browser never holds the key.
 
 ### 3.4 Surface isolation
@@ -196,6 +197,8 @@ to deterministic keyword/heuristic classification and tags the result `source=he
    `OPEN`/`IN_PROGRESS`, bounding box around the new location, created in the last 30 days.
 2. Python scores each candidate: `0.5 * geo + 0.35 * text + 0.15 * category`, with geo from
    haversine decay and text from token/char-trigram similarity.
+   Hour 3: the resident form has no coordinates yet, so the geo term uses address similarity
+   (same Python `similarity`), and text similarity is the token Jaccard of `CivicSpike.similarity`.
 3. Score >= 0.75: the new report is stored as its own row with `duplicateOfId = canonical.id`,
    and the canonical `supportCount` increases. The resident still gets their own tracking code.
    Admin queue shows canonical complaints only.
@@ -211,7 +214,8 @@ Category weights: WATER_LEAK 15, DRAINAGE 12, POTHOLE 10, STREETLIGHT 8, GARBAGE
 `Complaint`: `id` (cuid), `trackingCode` (unique), `clientRequestId` (unique), `title`,
 `description`, `category` (enum POTHOLE, GARBAGE, WATER_LEAK, STREETLIGHT, DRAINAGE, OTHER),
 `status` (enum OPEN, IN_PROGRESS, RESOLVED, REJECTED), `severity` (1-5), `severityReason`,
-`aiSummary`, `aiConfidence`, `aiSource`, `lat`, `lng`, `address`, `reporterName`,
+`aiSummary`, `aiConfidence`, `aiSource`, `aiCategory` (AI suggestion, never overwrites
+`category`), `analysisStatus` (PENDING, COMPLETE, FAILED; added Hour 3), `analyzedAt`, `lat`, `lng`, `address`, `reporterName`,
 `reporterContact`, `photoMime`, `photoBytes` (P1, bytea, size-capped), `priorityScore`,
 `supportCount` (default 1), `duplicateOfId` (self-reference), `createdAt`, `updatedAt`,
 `resolvedAt`.
@@ -221,11 +225,18 @@ Category weights: WATER_LEAK 15, DRAINAGE 12, POTHOLE 10, STREETLIGHT 8, GARBAGE
 Indexes: `(status, priorityScore desc)`, `(category, status)`, `(lat, lng)`, `createdAt`,
 `duplicateOfId`.
 
-There is no user table: admin identity is the server-side session, resident identity is the
-tracking code.
+`StaffMember` (added 2026-12-05): `id`, `name`, `team`, `active`, `createdAt`. A directory of
+people who can be assigned work; no login, password or auth.
+
+`Assignment` (added 2026-12-05): `id`, `complaintId`, `staffMemberId`, `assignedBy`, `note`,
+`assignedAt`, `unassignedAt` (null while current).
+
+There is no user account table: admin identity is the server-side session, resident identity is
+the tracking code.
 
 Prisma is subject to the Gate 1 compatibility test (Gateway runs the module in an embedded
-Node 22). Fallback: the `pg` driver with parameterised SQL and a hand-written migration file.
+Node 22). Result (Hour 3): Prisma 7 runs inside the Gateway only with a scoped `TextDecoder` shim,
+because the embedded runtime has no ICU (decision log); the `pg` fallback was not needed.
 
 ## 6. Repository layout
 

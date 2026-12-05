@@ -1,0 +1,125 @@
+// CivicSignal data model. Source: docs/ARCHITECTURE.md section 5 (+ StaffMember, Assignment,
+// decision log 2026-12-05). Residents are anonymous (tracking code); there are no user accounts.
+// Reporter contact fields are private: public views must never include them.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  // CommonJS-compatible output (no import.meta): the client must load inside the Gateway's
+  // embedded Node runtime, which hosts compiled CommonJS (decision log, Hour 3).
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Category {
+  POTHOLE
+  GARBAGE
+  WATER_LEAK
+  STREETLIGHT
+  DRAINAGE
+  OTHER
+}
+
+enum Status {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum AiSource {
+  LLM
+  HEURISTIC
+}
+
+// Outcome of the AI analysis step. PENDING: not attempted yet (rows created before Hour 3).
+// FAILED: attempted at submission, AI unavailable; no category/severity was invented.
+enum AnalysisStatus {
+  PENDING
+  COMPLETE
+  FAILED
+}
+
+model Complaint {
+  id              String         @id @default(cuid())
+  trackingCode    String         @unique // 128-bit random, base64url; the resident's handle
+  clientRequestId String         @unique // idempotency key: a transport retry cannot duplicate
+  title           String         @db.VarChar(120)
+  description     String         @db.VarChar(2000)
+  category        Category       @default(OTHER)
+  status          Status         @default(OPEN)
+  severity        Int            @default(1) // 1-5, from the AI service
+  severityReason  String?        @db.VarChar(500)
+  aiSummary       String?        @db.VarChar(500)
+  aiConfidence    Float?
+  aiSource        AiSource?
+  aiCategory      Category? // AI suggestion; never overwrites the resident's category
+  analysisStatus  AnalysisStatus @default(PENDING)
+  analyzedAt      DateTime? // when analysisStatus became COMPLETE or FAILED
+  lat             Float?
+  lng             Float?
+  address         String?        @db.VarChar(300)
+  reporterName    String?        @db.VarChar(120) // private
+  reporterContact String?        @db.VarChar(200) // private
+  photoMime       String?        @db.VarChar(50) // P1
+  photoBytes      Bytes? // P1, size-capped in the API
+  priorityScore   Int            @default(0) // ARCHITECTURE.md 4.4, computed in Node
+  supportCount    Int            @default(1)
+  duplicateOfId   String?
+  duplicateOf     Complaint?     @relation("Duplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates      Complaint[]    @relation("Duplicates")
+  statusEvents    StatusEvent[]
+  assignments     Assignment[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  resolvedAt      DateTime?
+
+  @@index([status, priorityScore(sort: Desc)])
+  @@index([category, status])
+  @@index([lat, lng])
+  @@index([createdAt])
+  @@index([duplicateOfId])
+}
+
+model StatusEvent {
+  id          String    @id @default(cuid())
+  complaintId String
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  fromStatus  Status?
+  toStatus    Status
+  note        String?   @db.VarChar(1000)
+  actor       String    @db.VarChar(120) // e.g. "admin", "mcp-assistant", "system"
+  createdAt   DateTime  @default(now())
+
+  @@index([complaintId, createdAt])
+}
+
+// Directory of people who can be assigned work. No login, password or auth.
+model StaffMember {
+  id          String       @id @default(cuid())
+  name        String       @db.VarChar(120)
+  team        String       @db.VarChar(120)
+  active      Boolean      @default(true)
+  assignments Assignment[]
+  createdAt   DateTime     @default(now())
+
+  @@index([team, active])
+}
+
+model Assignment {
+  id            String      @id @default(cuid())
+  complaintId   String
+  complaint     Complaint   @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  staffMemberId String
+  staffMember   StaffMember @relation(fields: [staffMemberId], references: [id], onDelete: Restrict)
+  assignedBy    String      @db.VarChar(120)
+  note          String?     @db.VarChar(1000)
+  assignedAt    DateTime    @default(now())
+  unassignedAt  DateTime? // null while the assignment is current
+
+  @@index([complaintId, unassignedAt])
+  @@index([staffMemberId, unassignedAt])
+}

@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/*
+ * CivicSignal tokens. Vernacular: municipal street signage and road markings.
+ * Signal green is the brand; marking yellow and hazard red are reserved for priority.
+ * shadcn-style semantic variables map onto this palette.
+ */
+:root {
+  --paper: #f5f6f3;
+  --ink: #16211c;
+  --signal: #0f5c3f;
+  --signal-strong: #0a4630;
+  --signal-tint: #e3eee8;
+  --marking: #f2c230;
+  --marking-tint: #fbf1cf;
+  --hazard: #b42318;
+  --hazard-tint: #fbe7e5;
+  --slate: #5b6660;
+  --rule: #d9ddd8;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --primary: var(--signal);
+  --primary-foreground: #ffffff;
+  --secondary: #e9ece8;
+  --secondary-foreground: var(--ink);
+  --muted: #eceeeb;
+  --muted-foreground: var(--slate);
+  --accent: var(--signal-tint);
+  --accent-foreground: var(--signal-strong);
+  --destructive: var(--hazard);
+  --border: var(--rule);
+  --input: #c7ccc6;
+  --ring: var(--signal);
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-tint: var(--signal-tint);
+  --color-marking: var(--marking);
+  --color-marking-tint: var(--marking-tint);
+  --color-hazard: var(--hazard);
+  --color-hazard-tint: var(--hazard-tint);
+  --color-slate: var(--slate);
+  --color-rule: var(--rule);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 0;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

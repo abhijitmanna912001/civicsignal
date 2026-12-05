@@ -21,7 +21,7 @@ Anything else is out of scope.
 | gg#3 mcp (`McpTools`) | 4003 | 4013 |
 | gg#4 ai (`CivicAI`) | 4101 | 4111 |
 | Next.js | 3000 | |
-| Postgres | 5432 | |
+| Postgres (project-local) | 5433 | |
 
 ## Gate 0: Hour 0 integration proof
 
@@ -259,3 +259,150 @@ https://docs.graftcode.com/troubleshooting/troubleshooting, and report before ch
 ## Decision log
 
 Record each Gate 1 outcome and any fallback taken here, with date and reason.
+
+### 2026-12-05: Node Receiver result type and Graft A `stateless` mode (from Gate 0 testing)
+
+Gateway v1.5.2. Evidence: `docs/INTEGRATION_PROOF.md` sections 4-6.
+
+**Root cause observed (async):** the Graft A Caller setting `GraftConfig.stateless = true`.
+With it, every `async` Receiver method (plain JavaScript and TypeScript) returned an
+`InvocationContext` handle instead of its value. Sync methods worked in both modes.
+
+**Resolution (async):** Graft A Callers that invoke async Receiver methods use
+`GraftConfig.stateless = false`. With it, async methods return their values, including the
+real `PublicSpike.analyze()`. Graft B (Node to Python) keeps `stateless = true` while the Python
+methods are synchronous.
+
+**Decision (result contract):** `analyze()` returns a JSON string containing the seven-field
+result; Callers parse it locally. A diagnostic Receiver showed plain JavaScript object returns
+(sync and async) arriving as an `InvocationContext` handle over Graft A in **both** `stateless`
+modes, and as `<unsupported value>` over MCP. Objects are not usable across the tested boundary;
+strings are.
+
+**Trade-off:** Generated Graft typing is lost for individual result fields.
+
+**Production Node Receiver (`services/api`): TypeScript preferred**, because it produces more
+precise generated method types (`Promise<string>` rather than `Promise<unknown>`). It does not
+fix async execution or object returns. Compile with `export = { ... }` so the CommonJS output is
+`module.exports = { ... }`, and keep a `package.json` next to the compiled entry file.
+
+**Correction:** an earlier version of this entry attributed the Graft A failure to plain-object
+returns, then to async methods as such. Both experiments used `stateless = true`; the async
+failure is explained by that setting. The object-return failure was re-tested with
+`stateless = false` and still fails.
+
+### 2026-12-05: Admin isolation with `--types` (Gate 0, Gate 1 spike 6)
+
+Gateway v1.5.2, temporary diagnostic Receiver with `PublicProbe` and `AdminProbe`. Evidence:
+`docs/INTEGRATION_PROOF.md` section 7.
+
+**Result:**
+- **Public Gateway filtering (`--types PublicProbe`): passed.** Its Graft A and MCP `tools/list`
+  contain only public methods. Admin calls sent to it, including from a Caller holding the admin
+  Graft, are rejected by the Gateway (`Type AdminProbe not allowed.`).
+- **Admin Gateway filtering (`--types AdminProbe`): passed.** Admin methods work over Graft A
+  and MCP; public methods are rejected (`Type PublicProbe not allowed.`).
+- **Network-level isolation: not verified.** Gateways listen on all interfaces and the CLI has
+  no bind option.
+
+**Decision:** keep the planned design: one built module hosted by separate Gateways with
+different `--types` (public, admin, mcp), plus the admin `serviceKey` check. `--types` is relied
+on for method exposure only, never as network protection; the admin and MCP Gateways stay off
+public networks through network controls.
+
+**Open:** MCP rejection errors list the allowed type names; every Gateway also allows a
+Gateway-provided `RequestContext` type whose surface has not been examined.
+
+### 2026-12-05: Gate 0 closed with one waived check
+
+**Decision:** Gate 0 is treated as **passed with one exception**: project-key stability is
+waived. The portal keys tried were rejected by Gateway v1.5.2 (`JwtToken decode failed`, or not
+in the `username:token` + JWT shape the Gateway expects; `docs/INTEGRATION_PROOF.md` section 8).
+
+**Consequence (known limitation):** without a project key the registry ID changes on Gateway
+restart. After restarting a Gateway, Grafts are reinstalled from the install command that the
+Gateway prints. Revisit if Graftcode confirms the correct key type.
+
+### 2026-12-05: Hour 1 foundation decisions
+
+- **Database:** a project-local PostgreSQL 18 cluster (Homebrew binaries, `initdb` into the
+  gitignored `.data/postgres`, started with `pg_ctl` on port 5433, localhost only). No Docker
+  or system service. Port 5433 because a pre-existing system PostgreSQL on this machine already
+  listens on 5432; it is left untouched.
+- **Data model:** adds `StaffMember` (name, team; no login or auth) and `Assignment` (report to
+  staff member) to the ARCHITECTURE.md section 5 model. Residents stay anonymous (tracking code);
+  no user accounts.
+- **Versions pinned:** Next.js 16.5.0 (`create-next-app`), shadcn 4.24.1, Prisma and
+  `@prisma/client` 7.10.1 (npm `latest` for Prisma is a release candidate, 8.0.0-rc.40).
+- Prisma stays in `services/api` (the browser never reaches the database). The web UI uses
+  clearly labelled mock data until the Gate 1 Next.js Graft spikes run.
+
+### 2026-12-05: Hour 2 stage 1, resident reports on PostgreSQL (interim in-process path)
+
+**Decision (approved by the developer):** resident report logic lives in
+`services/api/src/reports.ts` (validation, tracking code, transactional create, resident
+queries), the intended core of the future `PublicApi` Receiver. Until Graft A is wired (Hour 3,
+Gate 1 spikes 1, 4, 5), the **Next.js server** imports it in-process: a Server Action
+(`apps/web/src/app/(resident)/report/actions.ts`) for submission and Server Components for the
+lists. This is a temporary deviation from "browser -> Graft A -> PublicApi"; the browser still
+never reaches the database and `DATABASE_URL` stays server-side.
+
+- **Prisma 7 driver adapter:** `@prisma/adapter-pg` 7.10.1 + `pg` 8.23.1 (the generated
+  `prisma-client` requires an adapter). Connection timeout 5 s.
+- **`services/api/package.json`:** the explicit `"type": "commonjs"` was removed. The generated
+  Prisma client and `src/` are ESM TypeScript, and Turbopack refused ESM under an explicit
+  CommonJS type. Plain `.js` files still default to CommonJS. For the Hour 3 Receiver build, put
+  a `package.json` next to the compiled CommonJS entry (as already planned) and check that the
+  generated Prisma client loads inside `gg` (Gate 1 spike 1; Prisma's `moduleFormat = "cjs"`
+  generator option may be needed).
+- **Next.js:** `turbopack.root` and `outputFileTracingRoot` set to the repository root so the
+  server can import `services/api/src` (`@api/*` path alias).
+- **Development-only resident identity:** no accounts exist, so every web submission is grouped
+  under the fixed id `dev-resident`, stored as the prefix of `clientRequestId`
+  (`dev-resident:<uuid>`). "Your reports" therefore shows all reports sent through the site.
+  This is not isolation or authentication and is labelled as such in the UI. No schema change.
+- **Initial status:** `Status.OPEN` with one `StatusEvent` (`fromStatus` null, `toStatus` OPEN,
+  actor `resident`) written in the same transaction; residents see this stage as "Reported".
+- **Severity and priority before AI:** severity stays at the schema default 1 with
+  `aiSource = null` (= not assessed); `priorityScore` is computed from it per ARCHITECTURE.md 4.4
+  and must be recomputed when the AI result arrives (Hour 3).
+- **Idempotency:** the form sends a UUID `requestId`, reused on retry; a repeat returns the
+  stored report instead of a second row.
+
+### 2026-12-05: Hour 3, Graftcode + AI integration of resident submissions
+
+Evidence: `docs/INTEGRATION_PROOF.md` section 9. Decisions approved by the developer.
+
+- **Path (approved option A):** Next.js server (Server Action, Server Components) → Graft A →
+  `PublicApi` Receiver on the public Gateway (4001) → Prisma/PostgreSQL and Graft B → Python
+  `CivicSpike` (4101). `services/api` alone owns Prisma; the web app imports only types from it
+  and builds without `DATABASE_URL`. This ends the Hour 2 in-process interim. The browser still
+  never calls a Graft (spike 4 not needed for the resident flow).
+- **Gate 1 spike 1 (Prisma in `gg`): failed as-is, passed with a shim (approved).** The embedded
+  Node 22.18 has no ICU; Prisma 7's WASM glue needs `TextDecoder(..., { fatal: true })`
+  (`ERR_NO_ICU`). `src/gateway-runtime.ts` drops `fatal` only when that construction throws
+  `ERR_NO_ICU`, only in the Receiver process. Invalid UTF-8 would decode to U+FFFD instead of
+  throwing. Re-check on every Prisma or Gateway upgrade. Also: no `\p{...}` regexes in Receiver code.
+  Generator `moduleFormat = "cjs"` (no `import.meta`).
+- **Gate 1 spike 5 (Graft in the Next.js server runtime): passed**, with `serverExternalPackages`.
+  Graft A Callers use `stateless = false`.
+- **Schema (approved):** migration `add_analysis_status` adds `AnalysisStatus {PENDING, COMPLETE,
+  FAILED}` (`analysisStatus`, default PENDING), `analyzedAt`, `aiCategory`. Additive; no data change.
+- **AI analysis:** existing Python methods only (Python Receiver unchanged, Gateway not restarted).
+  `aiCategory` = `classify`, severity = `severity` (integer 1-5 checked), summary = the Hour 0 Node
+  template, `aiSource = HEURISTIC`, `aiConfidence` left null (no source for it). The resident's
+  category is never overwritten (`classify` knows only POTHOLE, GARBAGE, OTHER).
+- **Duplicate detection:** candidates = same category, OPEN/IN_PROGRESS, canonical, last 30 days,
+  max 20. Score `0.5·location + 0.35·text + 0.15·category`, threshold 0.75 (ARCHITECTURE.md 4.3);
+  the form has no coordinates, so `location` = Python `similarity` of the normalised addresses.
+  A match sets `duplicateOfId`, increments the canonical `supportCount` and recomputes its
+  priority, in the same transaction as the create.
+- **Priority:** ARCHITECTURE.md 4.4 unchanged. A report whose analysis failed keeps the schema
+  placeholder severity 1 in the formula and is marked not assessed (`analysisStatus FAILED`).
+- **Idempotency:** stored `clientRequestId` → replay without calling AI; a concurrent identical
+  request loses on the unique key (P2002), its transaction rolls back (no support-count change), and
+  it returns the stored report.
+- **Timeouts:** AI 8 s (`AI_TIMEOUT_MS`), Graft A call 20 s (`PUBLIC_API_TIMEOUT_MS`); the SDK's own
+  response timeout is 180 s.
+- **Graft A install:** scoped registry (`--@graft:registry=<printed URL>`); a plain `--registry`
+  breaks the app's other dependencies.

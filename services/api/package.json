@@ -1,0 +1,30 @@
+{
+  "name": "civicsignal-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.receiver.json --noEmit",
+    "smoke:reports": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-reports.ts && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-unavailable.ts",
+    "build:receiver": "rm -rf dist && tsc -p tsconfig.receiver.json && node scripts/build-receiver.mjs",
+    "smoke:analysis": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-analysis.ts"
+  },
+  "dependencies": {
+    "@graft/pypi-civic-spike": "^1.0.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "dotenv": "18.0.10",
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}

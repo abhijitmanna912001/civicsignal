@@ -1,0 +1,19 @@
+{
+  // CommonJS build of the PublicApi Receiver for the Gateway's embedded Node 22 runtime.
+  // Output: dist/src/receiver.js (+ dist/src/package.json written by scripts/build-receiver.mjs).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "rewriteRelativeImportExtensions": true,
+    "allowImportingTsExtensions": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "generated/**/*.ts"]
+}

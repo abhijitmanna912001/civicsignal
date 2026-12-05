@@ -1,0 +1,5 @@
+[project]
+name = "civic-spike"
+version = "1.0.0"
+requires-python = ">=3.8"
+description = "Hour 0 Python receiver"
